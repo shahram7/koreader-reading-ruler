@@ -30,15 +30,15 @@ The setting is saved in KOReader's reader settings and stays enabled for support
 | **Band height** | Number of book lines in the band: **2–7**, default **3**. |
 | **Dimming of other lines** | Strength of the layer outside the band: **0–100%**, default **50%**. `0%` changes nothing; `100%` hides the other lines. |
 | **Color outside the band** | **White** (default) fades lines toward white; **Black** darkens them. |
-| **Tap outside the band to move forward** | Enabled by default. Tapping below the band moves forward one step, like the next-page key. While the ruler is active, body taps never turn pages; turning this off makes taps below the band do nothing. |
-| **Tap above the band to move backward** | Enabled by default. Tapping above the band moves backward one step, like the previous-page key. When off, use the previous-page/volume-up button or swipe to go back. Taps above the band then do nothing. |
+| **Tap outside the band to move forward** | Enabled by default. Tapping below the band moves forward one step, like the next-page key. Tapping above also moves forward when **Tap above the band to move backward** is off. Turning this off leaves no forward tap movement. |
+| **Tap above the band to move backward** | Enabled by default. Tapping above the band moves backward one step, like the previous-page key. When off, tapping above moves forward instead (when forward taps are enabled); use the previous-page/volume-up button or swipe to go back. |
 | **Page and volume buttons move the band** | Enabled by default. While the ruler is active, previous/next hardware keys move the band instead of turning pages. |
 | **Button step** | **One band** (default) or **one line** per key press/tap. |
 
 ## Moving the band
 
 - **Tap below the band:** moves forward one step when **Tap outside the band to move forward** is checked; otherwise it does nothing.
-- **Tap above the band:** moves backward one step when **Tap above the band to move backward** is checked; otherwise it does nothing. With backward tap disabled, use the previous-page/volume-up key or a swipe to go back.
+- **Tap above the band:** moves backward one step when **Tap above the band to move backward** is checked. When that option is off, tapping above behaves like tapping below and moves forward (if forward taps are enabled). With backward tap disabled, use the previous-page/volume-up key or a swipe to go back.
 - **Tap inside the band:** does nothing (it does not turn the page).
 - **Tap in KOReader's menu zones:** still opens the KOReader menu normally.
 - Both tap directions use the current **Button step** and wrap to the adjacent page at the page edges, just like the hardware keys. For backward page movement, the band lands on the last full band at the bottom.

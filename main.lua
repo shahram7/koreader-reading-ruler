@@ -327,13 +327,11 @@ function ReadingRulerBand:_onTap(ges)
     if pos.y >= top and pos.y < bottom then return true end
 
     -- Taps outside the band take the same step as the previous/next page keys,
-    -- including wrapping to the adjacent page at the top or bottom. Each
-    -- direction can be enabled separately in the settings.
-    if pos.y < top then
-        if self.settings.tap_backward then
-            return self:_moveStep(-1)
-        end
-        return true
+    -- including wrapping to the adjacent page at the top or bottom. Tapping
+    -- above moves backward only when that option is on; otherwise it behaves
+    -- like tapping below and moves forward (if forward taps are enabled).
+    if pos.y < top and self.settings.tap_backward then
+        return self:_moveStep(-1)
     end
     if self.settings.tap_forward then
         return self:_moveStep(1)
