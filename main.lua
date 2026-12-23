@@ -70,13 +70,19 @@ function ReadingRulerBand:_loadSettings()
         if value == nil then value = DEFAULTS[key] end
         return not not value
     end
+    local tap_forward = tapSetting("tap_forward")
+    local tap_backward = tapSetting("tap_backward")
+    if not tap_forward then
+        -- Backward tapping is a sub-option of tap movement; it cannot be on alone.
+        tap_backward = false
+    end
     self.settings = {
         enabled = saved.enabled == true,
         band_lines = clampInt(saved.band_lines, 2, 7, DEFAULTS.band_lines),
         dimming = clampInt(saved.dimming, 0, 100, DEFAULTS.dimming),
         dim_color = saved.dim_color == "black" and "black" or "white",
-        tap_forward = tapSetting("tap_forward"),
-        tap_backward = tapSetting("tap_backward"),
+        tap_forward = tap_forward,
+        tap_backward = tap_backward,
         key_move = saved.key_move == nil and DEFAULTS.key_move or not not saved.key_move,
         key_step = saved.key_step == "line" and "line" or "band",
     }
@@ -330,13 +336,13 @@ function ReadingRulerBand:_onTap(ges)
     -- including wrapping to the adjacent page at the top or bottom. Tapping
     -- above moves backward only when that option is on; otherwise it behaves
     -- like tapping below and moves forward (if forward taps are enabled).
+    if not self.settings.tap_forward then
+        return true
+    end
     if pos.y < top and self.settings.tap_backward then
         return self:_moveStep(-1)
     end
-    if self.settings.tap_forward then
-        return self:_moveStep(1)
-    end
-    return true
+    return self:_moveStep(1)
 end
 
 -- Hardware page / volume keys ------------------------------------------------
@@ -529,14 +535,21 @@ function ReadingRulerBand:addToMainMenu(menu_items)
                 checked_func = function() return self.settings.tap_forward end,
                 callback = function()
                     self.settings.tap_forward = not self.settings.tap_forward
+                    if not self.settings.tap_forward then
+                        self.settings.tap_backward = false
+                    end
                     self:_saveSettings()
                 end,
                 keep_menu_open = true,
             },
             {
                 text = _("Tap above the band to move backward"),
-                checked_func = function() return self.settings.tap_backward end,
+                enabled_func = function() return self.settings.tap_forward end,
+                checked_func = function()
+                    return self.settings.tap_forward and self.settings.tap_backward
+                end,
                 callback = function()
+                    if not self.settings.tap_forward then return end
                     self.settings.tap_backward = not self.settings.tap_backward
                     self:_saveSettings()
                 end,
