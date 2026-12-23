@@ -23,6 +23,7 @@ local DEFAULTS = {
     enabled = false,
     band_lines = 3,
     dimming = 50,
+    dim_color = "white", -- "white" or "black"
     tap_move = true,
     key_move = true,
     key_step = "band", -- "band" or "line"
@@ -47,17 +48,13 @@ function ReadingRulerBand:init()
     self.layout_sig = nil
     self.start = 1
     self.last_page = nil
-    self.menu_zones = {}
     self._reordered = false
 
     self.ui.menu:registerToMainMenu(self)
     self.view:registerViewModule("readingrulerband", self)
 
-    -- Wait until every plugin has registered its touch zones, so we can sit in
-    -- front of all existing tap zones without inventing missing zone ids.
     self.ui:registerPostInitCallback(function()
         self:_updateKeyClaim()
-        self:_registerTapZone()
     end)
 end
 
@@ -68,6 +65,7 @@ function ReadingRulerBand:_loadSettings()
         enabled = saved.enabled == true,
         band_lines = clampInt(saved.band_lines, 2, 7, DEFAULTS.band_lines),
         dimming = clampInt(saved.dimming, 0, 100, DEFAULTS.dimming),
+        dim_color = saved.dim_color == "black" and "black" or "white",
         tap_move = saved.tap_move == nil and DEFAULTS.tap_move or not not saved.tap_move,
         key_move = saved.key_move == nil and DEFAULTS.key_move or not not saved.key_move,
         key_step = saved.key_step == "line" and "line" or "band",
@@ -110,16 +108,19 @@ function ReadingRulerBand:_bodyGeometry()
             top = math.min(math.floor(header_height), height)
         end
     end
-    local bottom = height
+    -- Text lines are collected all the way down the page: the footer height
+    -- estimate can be taller than the painted footer and must not hide the
+    -- page's last line from the ruler.
+    local footer_top = height
     local footer = self.view and self.view.footer
     if self.view and self.view.footer_visible and footer and footer.getHeight then
         local footer_height = footer:getHeight()
         if type(footer_height) == "number" and footer_height > 0 then
-            bottom = math.min(bottom, height - math.ceil(footer_height))
+            footer_top = math.min(footer_top, height - math.ceil(footer_height))
         end
     end
-    if bottom < top then bottom = top end
-    return { w = width, h = height, top = top, bottom = bottom }
+    if footer_top < top then footer_top = top end
+    return { w = width, h = height, top = top, bottom = height, footer_top = footer_top }
 end
 
 function ReadingRulerBand:_clampStart(layout)
@@ -134,7 +135,7 @@ function ReadingRulerBand:_signature(geom, page)
     local visible_pages = 1
     local doc = self.ui.document
     if doc.getVisiblePageCount then visible_pages = doc:getVisiblePageCount() end
-    return table.concat({ page, geom.w, geom.h, geom.top, geom.bottom, visible_pages }, ":")
+    return table.concat({ page, geom.w, geom.h, geom.top, geom.bottom, geom.footer_top, visible_pages }, ":")
 end
 
 function ReadingRulerBand:_ensureLayout(force)
@@ -153,18 +154,34 @@ function ReadingRulerBand:_ensureLayout(force)
     end
 
     local boxes = {}
-    local ok, text = pcall(doc.getTextFromPositions, doc,
-        { x = 0, y = 0, page = page }, { x = geom.w, y = geom.h }, true)
-    if ok and text and text.sboxes then
-        boxes = text.sboxes
-    elseif not ok then
-        logger.warn("ReadingRulerBand: could not read page text:", text)
+    local function addSelection(start_x, end_x)
+        local ok, text = pcall(doc.getTextFromPositions, doc,
+            { x = start_x, y = 0, page = page }, { x = end_x, y = geom.h }, true)
+        if ok and text and text.sboxes then
+            for _, box in ipairs(text.sboxes) do
+                boxes[#boxes + 1] = box
+            end
+        elseif not ok then
+            logger.warn("ReadingRulerBand: could not read page text:", text)
+        end
+    end
+    -- A single top-left to bottom-right selection can miss a short first or last
+    -- line. Probe the bottom and the top at left, centre and right, then merge
+    -- all selected boxes.
+    local xs = { 0, math.floor(geom.w / 2), geom.w }
+    for _, end_x in ipairs(xs) do
+        addSelection(0, end_x) -- start at top-left; covers the last line
+    end
+    for i = 2, 3 do
+        addSelection(xs[i], geom.w) -- start at top-centre/top-right; covers the first line
     end
 
     local layout = Band.buildLayout(boxes, geom.top, geom.bottom)
     layout.page = page
     layout.w = geom.w
     layout.h = geom.h
+    layout.dim_top = geom.top
+    layout.dim_bottom = geom.footer_top
     self.layout = layout
     self.layout_sig = sig
     self:_clampStart(layout)
@@ -202,10 +219,15 @@ function ReadingRulerBand:paintTo(bb, x, y)
     if not layout then return end
     local opacity = self.settings.dimming / 100
     if opacity <= 0 then return end
+    local dark = self.settings.dim_color == "black"
     for _, area in ipairs(Band.dimAreas(layout, self.start, self:_rows())) do
         local h = area.bottom - area.top
         if h > 0 then
-            bb:darkenRect(x, y + area.top, layout.w, h, opacity)
+            if dark then
+                bb:darkenRect(x, y + area.top, layout.w, h, opacity)
+            else
+                bb:lightenRect(x, y + area.top, layout.w, h, opacity)
+            end
         end
     end
 end
@@ -241,15 +263,20 @@ end
 function ReadingRulerBand:_registerTapZone()
     if not Device:isTouchDevice() then return end
     local overrides = {}
-    self.menu_zones = {}
+    local has_menu_zone = false
     for id, zone in pairs(self.ui._zones or {}) do
         if id ~= TAP_ZONE_ID and zone.def and zone.def.ges == "tap" then
             overrides[#overrides + 1] = id
         end
         if (id == "readermenu_tap" or id == "readermenu_ext_tap") and zone.gs_range then
-            -- Taps in KOReader's menu-opening zones must keep opening the menu.
-            self.menu_zones[#self.menu_zones + 1] = zone.gs_range
+            has_menu_zone = true
         end
+    end
+    if not has_menu_zone then
+        -- Never take over taps if the menu zones could not be identified:
+        -- that could leave the reader unable to open the menu.
+        logger.warn("ReadingRulerBand: menu tap zones not found; tap movement disabled")
+        return
     end
     self.ui:registerTouchZones({
         {
@@ -266,13 +293,18 @@ function ReadingRulerBand:_onTap(ges)
     if not self:_isActive() then return false end
     local pos = ges and ges.pos
     if not pos then return false end
-    for _, menu_zone in ipairs(self.menu_zones) do
-        if menu_zone:match(ges) then return false end
+    -- Look these up live: KOReader re-registers its tap zones on resize.
+    local zones = self.ui._zones or {}
+    for _, id in ipairs({ "readermenu_tap", "readermenu_ext_tap" }) do
+        local zone = zones[id]
+        if zone and zone.gs_range and zone.gs_range:match(ges) then
+            return false
+        end
     end
 
     local layout = self:_ensureLayout(false)
-    local body_top = layout and layout.body_top or 0
-    local body_bottom = layout and layout.body_bottom or Screen:getHeight()
+    local body_top = layout and (layout.dim_top or layout.body_top) or 0
+    local body_bottom = layout and (layout.dim_bottom or layout.body_bottom) or Screen:getHeight()
     if pos.y < body_top or pos.y >= body_bottom then return false end
 
     -- While the ruler is active, taps on the book body never turn pages.
@@ -362,9 +394,23 @@ end
 
 -- Reader events ---------------------------------------------------------------
 
+function ReadingRulerBand:_scheduleTapZoneRegistration()
+    if self._tap_zone_scheduled then return end
+    self._tap_zone_scheduled = true
+    -- ReaderMenu, ReaderFooter and ReaderRolling register their tap zones in
+    -- their own onReaderReady handlers. Register ours after all of them.
+    UIManager:nextTick(function()
+        self._tap_zone_scheduled = false
+        if self.ui and self.ui.document then
+            self:_registerTapZone()
+        end
+    end)
+end
+
 function ReadingRulerBand:onReaderReady()
     -- ReadSettings (which may switch the document to scroll mode) has run by now.
     self:_updateKeyClaim()
+    self:_scheduleTapZoneRegistration()
     if self:_isActive() then
         self:_refresh(true)
         self.last_page = self.ui.document:getCurrentPage()
@@ -431,6 +477,34 @@ function ReadingRulerBand:addToMainMenu(menu_items)
                     self:_showDimmingDialog(touchmenu_instance)
                 end,
                 keep_menu_open = true,
+            },
+            {
+                text_func = function()
+                    return T(_("Color outside the band: %1"),
+                        self.settings.dim_color == "black" and _("black") or _("white"))
+                end,
+                sub_item_table = {
+                    {
+                        text = _("White"),
+                        checked_func = function() return self.settings.dim_color == "white" end,
+                        callback = function()
+                            self.settings.dim_color = "white"
+                            self:_saveSettings()
+                            self:_refresh(false)
+                        end,
+                        keep_menu_open = true,
+                    },
+                    {
+                        text = _("Black"),
+                        checked_func = function() return self.settings.dim_color == "black" end,
+                        callback = function()
+                            self.settings.dim_color = "black"
+                            self:_saveSettings()
+                            self:_refresh(false)
+                        end,
+                        keep_menu_open = true,
+                    },
+                },
             },
             {
                 text = _("Tap above or below the band to move it one step"),
