@@ -24,7 +24,8 @@ local DEFAULTS = {
     band_lines = 3,
     dimming = 50,
     dim_color = "white", -- "white" or "black"
-    tap_move = true,
+    tap_forward = true,
+    tap_backward = true,
     key_move = true,
     key_step = "band", -- "band" or "line"
 }
@@ -61,12 +62,21 @@ end
 function ReadingRulerBand:_loadSettings()
     local saved = G_reader_settings:readSetting(SETTINGS_KEY, {})
     if type(saved) ~= "table" then saved = {} end
+    -- Older versions had one tap_move switch; carry it over to both directions.
+    local legacy_tap = saved.tap_move
+    local function tapSetting(key)
+        local value = saved[key]
+        if value == nil then value = legacy_tap end
+        if value == nil then value = DEFAULTS[key] end
+        return not not value
+    end
     self.settings = {
         enabled = saved.enabled == true,
         band_lines = clampInt(saved.band_lines, 2, 7, DEFAULTS.band_lines),
         dimming = clampInt(saved.dimming, 0, 100, DEFAULTS.dimming),
         dim_color = saved.dim_color == "black" and "black" or "white",
-        tap_move = saved.tap_move == nil and DEFAULTS.tap_move or not not saved.tap_move,
+        tap_forward = tapSetting("tap_forward"),
+        tap_backward = tapSetting("tap_backward"),
         key_move = saved.key_move == nil and DEFAULTS.key_move or not not saved.key_move,
         key_step = saved.key_step == "line" and "line" or "band",
     }
@@ -310,15 +320,25 @@ function ReadingRulerBand:_onTap(ges)
     -- While the ruler is active, taps on the book body never turn pages.
     -- Inside the band (or with tap movement disabled) they simply do nothing.
     local rows = self:_rows()
-    if not self.settings.tap_move or not layout or #layout.lines == 0 or #layout.lines <= rows then
+    if not layout or #layout.lines == 0 or #layout.lines <= rows then
         return true
     end
     local top, bottom = Band.bounds(layout, self.start, rows)
     if pos.y >= top and pos.y < bottom then return true end
 
     -- Taps outside the band take the same step as the previous/next page keys,
-    -- including wrapping to the adjacent page at the top or bottom.
-    return self:_moveStep(pos.y < top and -1 or 1)
+    -- including wrapping to the adjacent page at the top or bottom. Each
+    -- direction can be enabled separately in the settings.
+    if pos.y < top then
+        if self.settings.tap_backward then
+            return self:_moveStep(-1)
+        end
+        return true
+    end
+    if self.settings.tap_forward then
+        return self:_moveStep(1)
+    end
+    return true
 end
 
 -- Hardware page / volume keys ------------------------------------------------
@@ -507,10 +527,19 @@ function ReadingRulerBand:addToMainMenu(menu_items)
                 },
             },
             {
-                text = _("Tap above or below the band to move it one step"),
-                checked_func = function() return self.settings.tap_move end,
+                text = _("Tap outside the band to move forward"),
+                checked_func = function() return self.settings.tap_forward end,
                 callback = function()
-                    self.settings.tap_move = not self.settings.tap_move
+                    self.settings.tap_forward = not self.settings.tap_forward
+                    self:_saveSettings()
+                end,
+                keep_menu_open = true,
+            },
+            {
+                text = _("Tap above the band to move backward"),
+                checked_func = function() return self.settings.tap_backward end,
+                callback = function()
+                    self.settings.tap_backward = not self.settings.tap_backward
                     self:_saveSettings()
                 end,
                 keep_menu_open = true,

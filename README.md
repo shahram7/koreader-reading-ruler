@@ -6,7 +6,7 @@ The band is measured in **book lines**, not pixels. By default it shows **3 line
 
 ## Installation
 
-1. Download `readingrulerband.koplugin.zip` from the [Releases](../../releases) page.
+1. Download **`readingrulerband.koplugin.zip`** from the [Releases](../../releases) page — not the automatically generated **Source code (zip)** archive. The source archive's top-level folder is named after the repository and tag; the plugin zip's folder is already named `readingrulerband.koplugin`.
 2. Extract it into KOReader's `plugins` directory. On a PocketBook this is usually `applications/koreader/plugins/`.
 3. Make sure the resulting folder is `plugins/readingrulerband.koplugin/` and contains `_meta.lua` and `main.lua` directly. Avoid a nested `readingrulerband.koplugin/readingrulerband.koplugin/` folder.
 4. Restart KOReader.
@@ -30,17 +30,20 @@ The setting is saved in KOReader's reader settings and stays enabled for support
 | **Band height** | Number of book lines in the band: **2–7**, default **3**. |
 | **Dimming of other lines** | Strength of the layer outside the band: **0–100%**, default **50%**. `0%` changes nothing; `100%` hides the other lines. |
 | **Color outside the band** | **White** (default) fades lines toward white; **Black** darkens them. |
-| **Tap above or below the band to move it one step** | Enabled by default. Taps above/below the band move it like the page buttons. While the ruler is active, other body taps never turn the page. |
+| **Tap outside the band to move forward** | Enabled by default. Tapping below the band moves forward one step, like the next-page key. While the ruler is active, body taps never turn pages; turning this off makes taps below the band do nothing. |
+| **Tap above the band to move backward** | Enabled by default. Tapping above the band moves backward one step, like the previous-page key. When off, use the previous-page/volume-up button or swipe to go back. Taps above the band then do nothing. |
 | **Page and volume buttons move the band** | Enabled by default. While the ruler is active, previous/next hardware keys move the band instead of turning pages. |
 | **Button step** | **One band** (default) or **one line** per key press/tap. |
 
 ## Moving the band
 
-- **Tap above or below the band:** moves one step upward or downward, using the current **Button step**.
+- **Tap below the band:** moves forward one step when **Tap outside the band to move forward** is checked; otherwise it does nothing.
+- **Tap above the band:** moves backward one step when **Tap above the band to move backward** is checked; otherwise it does nothing. With backward tap disabled, use the previous-page/volume-up key or a swipe to go back.
 - **Tap inside the band:** does nothing (it does not turn the page).
 - **Tap in KOReader's menu zones:** still opens the KOReader menu normally.
+- Both tap directions use the current **Button step** and wrap to the adjacent page at the page edges, just like the hardware keys. For backward page movement, the band lands on the last full band at the bottom.
 - **Hardware previous/next keys:** move the band by the current **Button step**. On PocketBook these are the page keys; on Android the volume keys are mapped to page back/forward. The keys return to normal page turning when the ruler is disabled or when **Page and volume buttons move the band** is unchecked.
-- **Page-edge wrapping:**
+- **Page-edge wrapping** (when that tap direction or the hardware keys are enabled):
   - Moving below the last band turns to the next page and places the band at the top.
   - Moving above the first band turns to the previous page and places the band at the bottom, on the last full band.
 - **Short final lines:** when fewer lines remain than the band height, the band shrinks to cover just the remaining lines instead of skipping them. The next step turns the page.
@@ -76,11 +79,15 @@ Run the geometry checks from this folder with Lua or LuaJIT:
 lua tests/test_band.lua
 ```
 
-The release workflow in `.github/workflows/release.yml` packages this repository on any `v*` tag and attaches `readingrulerband.koplugin.zip` to a GitHub release. Push a tag such as:
+The release workflow in `.github/workflows/release.yml` packages this repository on any pushed tag and attaches `readingrulerband.koplugin.zip` to a GitHub release. Push a tag such as:
 
 ```sh
 git tag v1.0.0
 git push origin v1.0.0
 ```
+
+You can also publish an existing tag without creating a new one: open the repository's **Actions → Release KOReader plugin → Run workflow** and enter the tag name.
+
+The workflow zip always contains a top-level folder named `readingrulerband.koplugin`. GitHub's automatic **Source code (zip)** archive is separate and cannot be renamed by the workflow.
 
 For the workflow to run, this folder must be the root of its GitHub repository so `.github/workflows/release.yml` is at the repository root.
