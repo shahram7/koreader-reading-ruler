@@ -8,6 +8,7 @@ else on the page darkened.
 local Band = require("lib/band")
 local Device = require("device")
 local Event = require("ui/event")
+local Geom = require("ui/geometry")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Notification = require("ui/widget/notification")
 local SpinWidget = require("ui/widget/spinwidget")
@@ -204,8 +205,30 @@ function ReadingRulerBand:_ensureLayout(force)
     return layout
 end
 
-function ReadingRulerBand:_requestRepaint()
-    UIManager:setDirty(self.view.dialog, "ui")
+function ReadingRulerBand:_requestRepaint(region)
+    if region then
+        UIManager:setDirty(self.view.dialog, "ui", region)
+    else
+        UIManager:setDirty(self.view.dialog, "ui")
+    end
+end
+
+-- Only the span between the old and new band positions changes while stepping
+-- within a page. Repainting that strip instead of the whole screen saves e-ink
+-- work on every step.
+function ReadingRulerBand:_requestBandMoveRepaint(layout, old_start, new_start, rows)
+    local old_top, old_bottom = Band.bounds(layout, old_start, rows)
+    local new_top, new_bottom = Band.bounds(layout, new_start, rows)
+    if not old_top or not new_top then
+        self:_requestRepaint()
+        return
+    end
+    local clip_top = layout.dim_top or layout.body_top
+    local clip_bottom = layout.dim_bottom or layout.body_bottom
+    local top = math.max(math.min(old_top, new_top), clip_top)
+    local bottom = math.min(math.max(old_bottom, new_bottom), clip_bottom)
+    if bottom <= top then return end
+    self:_requestRepaint(Geom:new{ x = 0, y = top, w = layout.w, h = bottom - top })
 end
 
 function ReadingRulerBand:_refresh(force_layout, skip_repaint)
@@ -397,10 +420,11 @@ function ReadingRulerBand:_moveStep(direction)
     self:_clampStart(layout)
     local rows = self:_rows()
     local step = self.settings.key_step == "line" and 1 or rows
-    local new_start = Band.move(layout, self.start, rows, direction, step)
+    local old_start = self.start
+    local new_start = Band.move(layout, old_start, rows, direction, step)
     if new_start then
         self.start = new_start
-        self:_requestRepaint()
+        self:_requestBandMoveRepaint(layout, old_start, new_start, rows)
         return true
     end
 

@@ -72,6 +72,14 @@ Line detection probes both the top and bottom of each page at left, centre, and 
 - Header and footer are never dimmed. Full-height layer drawing is clipped to the area below the page header and above the visible KOReader footer.
 - Two-page mode is intentionally disabled rather than trying to align a band across both pages.
 
+## Battery and performance
+
+- The plugin has no timers, polling loops, or background tasks. While you are not turning pages or moving the band, it does no work.
+- Line layout is cached and rebuilt only when the page, text layout, or relevant screen geometry changes. Moving the band within a page does not re-read the page text.
+- Footer updates (clock, battery, etc.) only trigger work when the footer height actually changes. Otherwise the cached layout is reused without a repaint.
+- Stepping the band within a page repaints only the strip between the old and new band positions instead of the whole screen. Page turns, enable/disable, and settings changes still repaint normally.
+- Each new page runs five quick text-selection probes (top and bottom, left/centre/right) so short first and last lines are not missed. This happens once per page layout, not on every band step or repaint.
+
 ## Development
 
 Files:
