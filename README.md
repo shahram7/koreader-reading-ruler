@@ -67,7 +67,7 @@ Line detection probes both the top and bottom of each page at left, centre, and 
 
 ## Notes and limitations
 
-- While the ruler is active, taps on links or highlights inside the book body are consumed by the ruler and will not activate them. Long-press and the KOReader menu still work.
+- Taps on links and footnote markers are passed to KOReader first, so footnote popups, link boxes, larger tap areas, and link-related settings keep working while the ruler is active. Other body taps are still consumed by the ruler; use long-press or the KOReader menu for highlights and dictionary lookups.
 - Hardware control depends on KOReader reporting the buttons as page-back/forward keys. If a device sends separate, unmapped volume keycodes, those keys will not move the band.
 - Header and footer are never dimmed. Full-height layer drawing is clipped to the area below the page header and above the visible KOReader footer.
 - Two-page mode is intentionally disabled rather than trying to align a band across both pages.

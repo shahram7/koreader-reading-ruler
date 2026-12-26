@@ -346,6 +346,16 @@ function ReadingRulerBand:_onTap(ges)
     local body_bottom = layout and (layout.dim_bottom or layout.body_bottom) or Screen:getHeight()
     if pos.y < body_top or pos.y >= body_bottom then return false end
 
+    -- Link/footnote taps have priority over the ruler, just as tap_link has
+    -- priority over page turns in stock KOReader. Delegate the tap so footnote
+    -- popups, highlight boxes, larger tap areas, and external-link rules all
+    -- follow the reader's KOReader settings.
+    if self.ui.link and self.ui.link.onTap then
+        if self.ui.link:onTap(nil, ges) then
+            return true
+        end
+    end
+
     -- While the ruler is active, taps on the book body never turn pages.
     -- Inside the band (or with tap movement disabled) they simply do nothing.
     local rows = self:_rows()
